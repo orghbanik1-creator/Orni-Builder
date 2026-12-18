@@ -7,10 +7,10 @@ const { test } = require("node:test");
 const workflow = fs.readFileSync(
   path.join(__dirname, "../../workflows/verify-skill-isolation.yml"), "utf8",
 );
-const match = workflow.match(/^([ \\t]*)script: \\|\\n([\\s\\S]*)$/m);
+const match = workflow.match(/^([ \t]*)script: \|\n([\s\S]*)$/m);
 assert.ok(match, "workflow must contain an inline github-script body");
-const script = match[2].split("\\n")
-  .map((line) => line.slice(match[1].length + 4)).join("\\n");
+const script = match[2].split("\n")
+  .map((line) => line.slice(match[1].length + 4)).join("\n");
 const run = new (Object.getPrototypeOf(async function () {}).constructor)(
   "github", "context", "core", script,
 );
@@ -139,6 +139,6 @@ test("file count changes during tree comparison fail closed", async () => {
 test("a mixed PR's failure says how to split it and lists both sides", async () => {
   const [message] = await check([file(verify), file("src/app.py")]);
   assert.match(message, /split this PR/);
-  assert.match(message, new RegExp(`- ${verify.replaceAll(".", "\\\\.")}`));
-  assert.match(message, /- src\\/app\\.py/);
+  assert.ok(message.includes(`- ${verify}`));
+  assert.ok(message.includes("- src/app.py"));
 });
