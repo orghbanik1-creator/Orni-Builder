@@ -48,10 +48,10 @@ jobs:
         run: |
           set -euo pipefail
           git ls-remote https://github.com/OpenHands/agent-canvas.git 'refs/heads/*' 'refs/tags/*' \
-            | awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' \
+            | awk '$2 !~ /\^\{\}$/ {print $1 " " $2}' \
             | sed -E 's#refs/heads/#refs/heads/upstream-mirror/#; s#refs/tags/#refs/tags/upstream/#' \
             | sort > upstream.refs
           git ls-remote "https://github.com/${TARGET_REPOSITORY}.git" 'refs/heads/upstream-mirror/*' 'refs/tags/upstream/*' \
-            | awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > destination.refs
+            | awk '$2 !~ /\^\{\}$/ {print $1 " " $2}' | sort > destination.refs
           diff -u upstream.refs destination.refs
           echo "Verified $(wc -l < upstream.refs) upstream refs in isolated namespaces."
