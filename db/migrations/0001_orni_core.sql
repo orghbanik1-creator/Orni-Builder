@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS orni.artifact_references (
   FOREIGN KEY (organization_id, project_id)
     REFERENCES orni.projects (organization_id, id) ON DELETE CASCADE,
   FOREIGN KEY (organization_id, task_id)
-    REFERENCES orni.tasks (organization_id, id) ON DELETE SET NULL
+    REFERENCES orni.tasks (organization_id, id) ON DELETE SET NULL (task_id)
 );
 
 CREATE INDEX IF NOT EXISTS artifact_refs_task_idx
