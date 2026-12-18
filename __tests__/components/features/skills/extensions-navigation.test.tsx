@@ -197,6 +197,12 @@ describe("ExtensionsNavigation", () => {
             },
           }),
         ),
+        // Cloud Apps support is only enabled after the organization-scoped
+        // installed-apps endpoint confirms that the backend serves Apps.
+        http.get(
+          "*/api/organizations/org-1/canvas-extensions/installed",
+          () => HttpResponse.json({ canvas_extensions: [] }),
+        ),
       );
 
       // Act
