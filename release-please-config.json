@@ -6,7 +6,6 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "changelog-type": "github",
       "skip-changelog": true,
       "extra-files": [
         {
@@ -23,5 +22,6 @@
         "README.windows.md"
       ]
     }
-  }
+  },
+  "bootstrap-sha": "720355c9b4bab9f5b9ffad5f133d886819f193c8"
 }
