@@ -18,30 +18,37 @@ concurrency:
 jobs:
   mirror:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
-      - name: Clone upstream and mirror into isolated namespaces
+      - name: Fetch upstream default branch
+        run: |
+          set -euo pipefail
+          git init source
+          git -C source remote add upstream https://github.com/OpenHands/agent-canvas.git
+          git -C source fetch --depth=0 upstream main
+          git -C source checkout --detach FETCH_HEAD
+          echo "upstream_sha=$(git -C source rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Mirror upstream main into an isolated branch
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          git clone --mirror https://github.com/OpenHands/agent-canvas.git source.git
-          git -C source.git remote add destination "https://x-access-token:${GH_TOKEN}@github.com/${TARGET_REPOSITORY}.git"
-          # Only upstream-mirror/* and upstream/* are managed here. Never overwrite fork branches/tags.
-          git -C source.git push --force --prune destination \
-            '+refs/heads/*:refs/heads/upstream-mirror/*' \
-            '+refs/tags/*:refs/tags/upstream/*'
+          git -C source remote add destination "https://x-access-token:${GH_TOKEN}@github.com/${TARGET_REPOSITORY}.git"
+          # Mirror the complete default-branch history only. Upstream contains
+          # thousands of temporary PR/snapshot branches; pushing those into a
+          # normal application repository causes GitHub ruleset validation
+          # timeouts. The working application remains on our own main branch.
+          git -C source push --force destination HEAD:refs/heads/upstream-mirror/main
 
-      - name: Verify every upstream branch and tag in isolated namespaces
+      - name: Verify mirrored commit
         env:
           TARGET_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          git ls-remote --refs https://github.com/OpenHands/agent-canvas.git 'refs/heads/*' 'refs/tags/*' \
-            | sed -E 's#refs/heads/#refs/heads/upstream-mirror/#; s#refs/tags/#refs/tags/upstream/#' \
-            | sort > upstream.refs
-          git ls-remote --refs "https://github.com/${TARGET_REPOSITORY}.git" 'refs/heads/upstream-mirror/*' 'refs/tags/upstream/*' \
-            | sort > destination.refs
-          diff -u upstream.refs destination.refs
-          echo "Verified $(wc -l < upstream.refs) upstream refs in isolated namespaces."
+          expected="$upstream_sha"
+          actual="$(git ls-remote "https://github.com/${TARGET_REPOSITORY}.git" refs/heads/upstream-mirror/main | awk '{print $1}')"
+          test -n "$actual"
+          test "$actual" = "$expected"
+          echo "Verified upstream main: $actual"
