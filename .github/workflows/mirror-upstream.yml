@@ -1,0 +1,52 @@
+name: Mirror OpenHands Agent Canvas
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/mirror-upstream.yml"]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Validate mirror token
+        env:
+          MIRROR_TOKEN: ${{ secrets.OPENHANDS_MIRROR_TOKEN }}
+        run: |
+          if [ -z "$MIRROR_TOKEN" ]; then
+            echo "::error::OPENHANDS_MIRROR_TOKEN is not configured."
+            exit 1
+          fi
+
+      - name: Clone upstream and mirror all branches and tags
+        env:
+          MIRROR_TOKEN: ${{ secrets.OPENHANDS_MIRROR_TOKEN }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git clone --mirror https://github.com/OpenHands/agent-canvas.git source.git
+          git -C source.git remote add destination "https://x-access-token:${MIRROR_TOKEN}@github.com/${TARGET_REPOSITORY}.git"
+          git -C source.git push --force --prune destination \
+            '+refs/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
+
+      - name: Verify every upstream branch and tag object ID
+        run: |
+          set -euo pipefail
+          git ls-remote https://github.com/OpenHands/agent-canvas.git 'refs/heads/*' 'refs/tags/*' \
+            | awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > upstream.refs
+          git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/heads/*' 'refs/tags/*' \
+            | awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > destination.refs
+          diff -u upstream.refs destination.refs
+          echo "Verified $(wc -l < upstream.refs) branch/tag refs with matching object IDs."

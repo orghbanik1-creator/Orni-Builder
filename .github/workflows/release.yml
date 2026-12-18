@@ -3,17 +3,32 @@ name: release
 on:
   push:
     branches:
-      - main
-      - 'release/**'
+      - orni-builder-development
+
+permissions:
+  contents: read
 
 jobs:
   release-please:
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
-    uses: OpenHands/release-actions/.github/workflows/release-please.yml@main
-    secrets:
-      RELEASE_APP_ID: ${{ secrets.RELEASE_APP_ID }}
-      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-    with:
-      cleanup-pr-artifacts: true
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Create release GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Run Release Please
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: orni-builder-development
