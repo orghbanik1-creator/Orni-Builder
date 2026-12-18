@@ -1,0 +1,17 @@
+name: release
+
+on:
+  push:
+    branches:
+      - main
+      - 'release/**'
+
+jobs:
+  release-please:
+    permissions:
+      contents: write
+      pull-requests: write
+    secrets: inherit
+    uses: OpenHands/release-actions/.github/workflows/release-please.yml@main
+    with:
+      cleanup-pr-artifacts: true
