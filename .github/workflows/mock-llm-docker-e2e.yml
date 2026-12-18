@@ -91,7 +91,7 @@ jobs:
           else
             SHORT_SHA=$(echo "${{ steps.ctx.outputs.sha }}" | cut -c1-7)
             # Use the amd64-specific tag (always pushed by the Docker workflow).
-            echo "tag=ghcr.io/openhands/agent-canvas:sha-${SHORT_SHA}-amd64" >> "$GITHUB_OUTPUT"
+            echo "tag=ghcr.io/${{ github.repository_owner }}/agent-canvas:sha-${SHORT_SHA}-amd64" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Log in to GHCR
