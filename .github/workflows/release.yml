@@ -3,7 +3,7 @@ name: release
 on:
   push:
     branches:
-      - orni-builder-development
+      - main
 
 permissions:
   contents: read
@@ -31,4 +31,4 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-          target-branch: orni-builder-development
+          target-branch: main
