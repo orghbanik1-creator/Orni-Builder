@@ -57,8 +57,8 @@ jobs:
         run: |
           set -euo pipefail
           base_sha="${{ github.event.pull_request.base.sha }}"
-          head_sha="${{ github.event.pull_request.head.sha }}"
-          artifacts="$(git diff --name-only "$base_sha" "$head_sha" -- .pr)"
+          git fetch --no-tags --depth=1 origin "$base_sha"
+          artifacts="$(git diff --name-only "$base_sha" HEAD -- .pr)"
           if [ -n "$artifacts" ]; then
             echo "::error::Release PR modifies temporary .pr artifacts. Remove those changes from the release PR before merging."
             printf '%s\n' "$artifacts"
