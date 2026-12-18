@@ -36,6 +36,7 @@ jobs:
           tag="v1.54.0"
           expected_sha="720355c9b4bab9f5b9ffad5f133d886819f193c8"
           api="https://api.github.com/repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}"
+          refs_api="https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs"
           response_file="$(mktemp)"
           status="$(curl -sS -o "$response_file" -w "%{http_code}" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
@@ -55,7 +56,7 @@ jobs:
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
-              "$api/../../git/refs" \
+              "$refs_api" \
               -d "$payload"
             echo "Created ${tag} at verified upstream release commit ${expected_sha}."
           else
