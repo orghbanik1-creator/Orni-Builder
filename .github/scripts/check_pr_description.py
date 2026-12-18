@@ -96,6 +96,9 @@ PR_TYPE_BUG_RE = re.compile(
 PR_TYPE_FEATURE_RE = re.compile(
     r"(?im)^\s*[-*]\s*\[(?P<box>[ xX])\]\s*Feature"
 )
+PR_TYPE_CHORE_RE = re.compile(
+    r"(?im)^\s*[-*]\s*\[(?P<box>[ xX])\]\s*Docs / chore"
+)
 
 # Markdown image: ![alt](url)
 MARKDOWN_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)")
