@@ -86,7 +86,7 @@ jobs:
                         const otherPaths = [...new Set(paths.filter((path) =>
                           !isVerify(path) && !isExempt(path)))];
                         if (skillPaths.length && otherPaths.length) {
-                          const list = (items) => items.map((item) => \`  - \${item}\`).join("\n");
+                          const list = (items) => items.map((item) => "  - " + item).join("\n");
                           core.setFailed([
                             "Verify skill isolation failed: this PR changes a verify-* skill AND other files.",
                             "",
@@ -97,10 +97,10 @@ jobs:
                             "What to do: split this PR in two; keep product changes separate from",
                             "verify-* skill changes, and update the skill in a follow-up PR.",
                             "",
-                            `verify-* skill paths (${skillPaths.length}):`,
+                            "verify-* skill paths (" + skillPaths.length + "):",
                             list(skillPaths),
                             "",
-                            `Other paths (${otherPaths.length}):`,
+                            "Other paths (" + otherPaths.length + "):",
                             list(otherPaths),
                           ].join("\n"));
                         } else {
@@ -109,5 +109,5 @@ jobs:
                             : "Verify skill isolation passed: no verify-* skill files changed.");
                         }
                       } catch (error) {
-                        core.setFailed(`Verify skill isolation could not run: ${error.message}`);
+                        core.setFailed("Verify skill isolation could not run: " + error.message);
                       }
