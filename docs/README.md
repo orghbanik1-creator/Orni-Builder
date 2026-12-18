@@ -3,6 +3,8 @@
 This directory contains the project documentation.
 
 - [Architecture](./architecture.md): system boundaries, runtime modes, and quality gates.
+- [Orni Master AI architecture](./ORNI_MASTER_AI_ARCHITECTURE.md): target orchestration, security boundaries, and integration sequence.
+- [Orni core database migration](../db/migrations/0001_orni_core.sql): proposed metadata schema; review and apply on a Neon development branch only.
 - [Using ACP agents](./ACP_AGENTS.md): onboard and configure external agents (Claude Code, Codex, Gemini CLI, Pi, OpenCode).
 - [Development guide](./DEVELOPMENT.md)
 - [Canvas Extensions manual testing](./CANVAS_EXTENSIONS_TESTING.md)
