@@ -49,7 +49,6 @@ jobs:
           chmod 700 "$RUNNER_TEMP/git-askpass.sh"
           echo "GIT_ASKPASS=$RUNNER_TEMP/git-askpass.sh" >> "$GITHUB_ENV"
           echo "GIT_TERMINAL_PROMPT=0" >> "$GITHUB_ENV"
-          echo "ARCHIVE_TOKEN=$ARCHIVE_TOKEN" >> "$GITHUB_ENV"
 
       - name: Push all refs only to the dedicated archive repository
         env:
@@ -64,7 +63,7 @@ jobs:
           ARCHIVE_TOKEN: ${{ secrets.UPSTREAM_ARCHIVE_TOKEN }}
         run: |
           set -euo pipefail
-          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git ls-remote --heads --tags https://github.com/orghbanik1-creator/Orni-Builder-Upstream-Archive.git | awk '{print $2, $1}' | sort > archive.refs
+          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git ls-remote --refs --heads --tags https://github.com/orghbanik1-creator/Orni-Builder-Upstream-Archive.git | awk '{print $2, $1}' | sort > archive.refs
           git -C upstream.git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | sort > upstream.refs
           diff -u upstream.refs archive.refs
           echo "Verified all advertised upstream branches and tags in the dedicated archive."
