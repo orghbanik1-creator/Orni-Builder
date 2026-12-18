@@ -20,38 +20,29 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Validate mirror token
-        env:
-          MIRROR_TOKEN: ${{ secrets.OPENHANDS_MIRROR_TOKEN }}
-        run: |
-          if [ -z "$MIRROR_TOKEN" ]; then
-            echo "::error::OPENHANDS_MIRROR_TOKEN is not configured."
-            exit 1
-          fi
-
       - name: Clone upstream and mirror into isolated namespaces
         env:
-          MIRROR_TOKEN: ${{ secrets.OPENHANDS_MIRROR_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TARGET_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           git clone --mirror https://github.com/OpenHands/agent-canvas.git source.git
-          git -C source.git remote add destination "https://x-access-token:${MIRROR_TOKEN}@github.com/${TARGET_REPOSITORY}.git"
-          # Never overwrite or prune this fork's main, development, release, or user branches/tags.
+          git -C source.git remote add destination "https://x-access-token:${GH_TOKEN}@github.com/${TARGET_REPOSITORY}.git"
+          # Only upstream-mirror/* and upstream/* are managed here. Never overwrite fork branches/tags.
           git -C source.git push --force --prune destination \
             '+refs/heads/*:refs/heads/upstream-mirror/*' \
             '+refs/tags/*:refs/tags/upstream/*'
 
-      - name: Verify every upstream branch and tag in the isolated namespaces
+      - name: Verify every upstream branch and tag in isolated namespaces
         env:
           TARGET_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           git ls-remote https://github.com/OpenHands/agent-canvas.git 'refs/heads/*' 'refs/tags/*' \
-            | awk '$2 !~ /\^\{\}$/ {print $1 " " $2}' \
+            | awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' \
             | sed -E 's#refs/heads/#refs/heads/upstream-mirror/#; s#refs/tags/#refs/tags/upstream/#' \
             | sort > upstream.refs
           git ls-remote "https://github.com/${TARGET_REPOSITORY}.git" 'refs/heads/upstream-mirror/*' 'refs/tags/upstream/*' \
-            | awk '$2 !~ /\^\{\}$/ {print $1 " " $2}' | sort > destination.refs
+            | awk '$2 !~ /\\^\\{\\}$/ {print $1 " " $2}' | sort > destination.refs
           diff -u upstream.refs destination.refs
           echo "Verified $(wc -l < upstream.refs) upstream refs in isolated namespaces."
