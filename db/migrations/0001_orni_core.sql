@@ -93,7 +93,8 @@ CREATE TABLE IF NOT EXISTS orni.agent_runs (
   FOREIGN KEY (organization_id, task_id)
     REFERENCES orni.tasks (organization_id, id) ON DELETE CASCADE,
   FOREIGN KEY (organization_id, model_profile_id)
-    REFERENCES orni.model_profiles (organization_id, id)
+    REFERENCES orni.model_profiles (organization_id, id),
+  UNIQUE (organization_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS agent_runs_task_created_idx
