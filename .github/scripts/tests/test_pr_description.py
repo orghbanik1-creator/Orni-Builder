@@ -174,7 +174,7 @@ def test_pr_type_nothing_checked():
     assert extract_pr_type(body) is None
 
 def test_pr_type_docs_chore_checked():
-    body = "## Type\\n\\n- [x] Docs / chore\\n"
+    body = "## Type\n\n- [x] Docs / chore\n"
     assert extract_pr_type(body) == CHORE_LABEL
 
 def test_pr_type_no_section():
@@ -217,13 +217,13 @@ def test_type_check_no_type_checked_no_type_error():
     assert errors == []
 
 def test_type_check_chore_issue_with_type_label_no_errors():
-    body = "## Issue Number\\n\\nFixes #123\\n\\n## Type\\n\\n- [x] Docs / chore\\n"
+    body = "## Issue Number\n\nFixes #123\n\n## Type\n\n- [x] Docs / chore\n"
     with patch("check_pr_description.fetch_issue_labels", return_value=["type: chore"]):
         errors = validate_linked_issue_ready(body, "owner/repo", "fake-token")
     assert errors == []
 
 def test_type_check_chore_issue_without_type_label_fails():
-    body = "## Issue Number\\n\\nFixes #123\\n\\n## Type\\n\\n- [x] Docs / chore\\n"
+    body = "## Issue Number\n\nFixes #123\n\n## Type\n\n- [x] Docs / chore\n"
     with patch("check_pr_description.fetch_issue_labels", return_value=["ready-for-dev"]):
         errors = validate_linked_issue_ready(body, "owner/repo", "fake-token")
     assert any("type: chore" in error for error in errors)
