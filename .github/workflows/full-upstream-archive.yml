@@ -1,0 +1,70 @@
+name: Full upstream archive mirror
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "47 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-upstream-archive-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check required configuration
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.UPSTREAM_ARCHIVE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ARCHIVE_TOKEN}" ]; then
+            echo "::error::UPSTREAM_ARCHIVE_TOKEN is not configured in the Orni-Builder repository."
+            exit 1
+          fi
+
+      - name: Fetch every upstream ref into a bare mirror
+        run: |
+          set -euo pipefail
+          git clone --mirror https://github.com/OpenHands/agent-canvas.git upstream.git
+          git -C upstream.git fsck --connectivity-only
+
+      - name: Configure destination authentication without printing the token
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.UPSTREAM_ARCHIVE_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/git-askpass.sh" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' 'x-access-token' ;;
+            *) printf '%s\n' "$ARCHIVE_TOKEN" ;;
+          esac
+          ASKPASS
+          chmod 700 "$RUNNER_TEMP/git-askpass.sh"
+          echo "GIT_ASKPASS=$RUNNER_TEMP/git-askpass.sh" >> "$GITHUB_ENV"
+          echo "GIT_TERMINAL_PROMPT=0" >> "$GITHUB_ENV"
+          echo "ARCHIVE_TOKEN=$ARCHIVE_TOKEN" >> "$GITHUB_ENV"
+
+      - name: Push all refs only to the dedicated archive repository
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.UPSTREAM_ARCHIVE_TOKEN }}
+        run: |
+          set -euo pipefail
+          git -C upstream.git remote add archive https://github.com/orghbanik1-creator/Orni-Builder-Upstream-Archive.git
+          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git -C upstream.git push --mirror archive
+
+      - name: Verify archived branches and tags
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.UPSTREAM_ARCHIVE_TOKEN }}
+        run: |
+          set -euo pipefail
+          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git ls-remote --heads --tags https://github.com/orghbanik1-creator/Orni-Builder-Upstream-Archive.git | awk '{print $2, $1}' | sort > archive.refs
+          git -C upstream.git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | sort > upstream.refs
+          diff -u upstream.refs archive.refs
+          echo "Verified all advertised upstream branches and tags in the dedicated archive."
