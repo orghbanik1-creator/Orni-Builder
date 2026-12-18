@@ -30,7 +30,7 @@ jobs:
       # asks GitHub to generate notes using previous_tag=v1.54.0.
       - name: Restore verified upstream release baseline tag
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="v1.54.0"
