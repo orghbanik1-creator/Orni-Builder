@@ -63,7 +63,21 @@ jobs:
             group: issue-duplicate-check-${{ github.repository }}-${{ github.event.issue.number || inputs.issue_number }}
             cancel-in-progress: false
         steps:
+            - name: Check duplicate-check API configuration
+              id: api_config
+              env:
+                  OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
+              run: |
+                  if [ -z "$OPENHANDS_API_KEY" ]; then
+                    echo "enabled=false" >> "$GITHUB_OUTPUT"
+                    echo "::notice::Skipping duplicate analysis: OPENHANDS_API_KEY is not configured."
+                    echo "Duplicate analysis was skipped because OPENHANDS_API_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
+                  else
+                    echo "enabled=true" >> "$GITHUB_OUTPUT"
+                  fi
+
             - name: Run issue duplicate check
+              if: steps.api_config.outputs.enabled == 'true'
               uses: OpenHands/extensions/plugins/issue-duplicate-checker@fb020c71eb8e7cd2678f0251ab24327d3738da7d
               with:
                   mode: issue-check
