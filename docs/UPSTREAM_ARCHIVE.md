@@ -12,17 +12,17 @@ The `full-upstream-archive.yml` workflow mirrors the advertised refs from
 - The destination credential is the `UPSTREAM_ARCHIVE_TOKEN` Actions secret
   configured in this `Orni-Builder` repository.
 - The fine-grained token should be limited to the archive repository, with
-  `Contents: Read and write` and `Metadata: Read-only`.
+  `Contents: Read and write`, `Workflows: Read and write`, and `Metadata: Read-only`.
 - The token is never printed intentionally. Do not put it in source files,
   issue comments, logs, or chat messages.
 
 ## Mirror behavior
 
-The workflow uses a bare mirror clone and `git push --mirror`. This preserves
-the upstream branches, tags, and their reachable commit history. It is
-intentionally destructive *within the archive only*: if upstream removes or
-renames a ref, the corresponding stale ref can be removed from the archive;
-if upstream rewrites a ref, the archive ref is updated to match.
+The workflow uses a bare mirror clone, then explicitly pushes only
+`refs/heads/*` and `refs/tags/*`. GitHub's special `refs/pull/*` refs are
+excluded because they cannot be pushed to another repository. The branch and
+tag refs preserve their reachable commit history. The push prunes stale
+branches/tags and force-updates rewritten refs *within the archive only*.
 
 Do not use this workflow to target `Orni-Builder` itself. The existing
 `mirror-upstream.yml` remains a separate default-branch-only mirror into

@@ -56,7 +56,12 @@ jobs:
         run: |
           set -euo pipefail
           git -C upstream.git remote add archive https://github.com/orghbanik1-creator/Orni-Builder-Upstream-Archive.git
-          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git -C upstream.git push --mirror archive
+          # GitHub exposes special refs/pull/* refs that cannot be pushed to another
+          # repository. Mirror only the upstream branches and tags.
+          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 \
+            git -C upstream.git push --prune archive \
+              '+refs/heads/*:refs/heads/*' \
+              '+refs/tags/*:refs/tags/*'
 
       - name: Verify archived branches and tags
         env:
