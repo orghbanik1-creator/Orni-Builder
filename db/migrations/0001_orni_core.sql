@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS orni.tasks (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (organization_id, id),
+  UNIQUE (organization_id, id, project_id),
   UNIQUE (organization_id, created_by, idempotency_key),
   FOREIGN KEY (organization_id, project_id)
     REFERENCES orni.projects (organization_id, id) ON DELETE CASCADE
@@ -94,7 +95,8 @@ CREATE TABLE IF NOT EXISTS orni.agent_runs (
     REFERENCES orni.tasks (organization_id, id) ON DELETE CASCADE,
   FOREIGN KEY (organization_id, model_profile_id)
     REFERENCES orni.model_profiles (organization_id, id),
-  UNIQUE (organization_id, id)
+  UNIQUE (organization_id, id),
+  UNIQUE (organization_id, id, task_id)
 );
 
 CREATE INDEX IF NOT EXISTS agent_runs_task_created_idx
@@ -111,8 +113,8 @@ CREATE TABLE IF NOT EXISTS orni.agent_events (
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (organization_id, task_id)
     REFERENCES orni.tasks (organization_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (organization_id, run_id)
-    REFERENCES orni.agent_runs (organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, run_id, task_id)
+    REFERENCES orni.agent_runs (organization_id, id, task_id) ON DELETE CASCADE,
   UNIQUE (organization_id, task_id, sequence_no)
 );
 
@@ -132,8 +134,8 @@ CREATE TABLE IF NOT EXISTS orni.artifact_references (
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (organization_id, project_id)
     REFERENCES orni.projects (organization_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (organization_id, task_id)
-    REFERENCES orni.tasks (organization_id, id) ON DELETE SET NULL (task_id)
+  FOREIGN KEY (organization_id, task_id, project_id)
+    REFERENCES orni.tasks (organization_id, id, project_id) ON DELETE SET NULL (task_id)
 );
 
 CREATE INDEX IF NOT EXISTS artifact_refs_task_idx
