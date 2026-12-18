@@ -7,15 +7,36 @@ const { test } = require("node:test");
 const workflow = fs.readFileSync(
   path.join(__dirname, "../../workflows/verify-skill-isolation.yml"), "utf8",
 );
-const match = workflow.match(/^([ \t]*)script: \|\n([\s\S]*)$/m);
+const match = workflow.match(/^([ \\t]*)script: \\|\\n([\\s\\S]*)$/m);
 assert.ok(match, "workflow must contain an inline github-script body");
-const script = match[2].split("\n")
-  .map((line) => line.slice(match[1].length + 4)).join("\n");
+const script = match[2].split("\\n")
+  .map((line) => line.slice(match[1].length + 4)).join("\\n");
 const run = new (Object.getPrototypeOf(async function () {}).constructor)(
   "github", "context", "core", script,
 );
 const verify = ".agents/skills/verify-openhands/SKILL.md";
 const file = (filename, extra = {}) => ({ filename, status: "modified", ...extra });
+
+function makeTrees(files) {
+  const base = [];
+  const head = [];
+  for (const item of files) {
+    const name = item.filename;
+    const status = item.status ?? "modified";
+    if (status === "added") {
+      head.push({ path: name, type: "blob", sha: `head:${name}` });
+    } else if (status === "removed") {
+      base.push({ path: name, type: "blob", sha: `base:${name}` });
+    } else if (status === "renamed") {
+      base.push({ path: item.previous_filename, type: "blob", sha: `base:${item.previous_filename}` });
+      head.push({ path: name, type: "blob", sha: `head:${name}` });
+    } else {
+      base.push({ path: name, type: "blob", sha: `base:${name}` });
+      head.push({ path: name, type: "blob", sha: `head:${name}` });
+    }
+  }
+  return { base, head };
+}
 
 async function check(files, options = {}) {
   const errors = [];
@@ -24,16 +45,30 @@ async function check(files, options = {}) {
     head: { sha: "head" }, base: { sha: "base" },
     changed_files: options.count ?? files.length,
   };
-  const get = async () => ({ data: ++reads === 2 && options.after ? options.after : pr });
-  const listFiles = Symbol("listFiles");
+  const getPull = async () => ({
+    data: ++reads === 2 && options.after ? options.after : pr,
+  });
+  const trees = makeTrees(files);
   const github = {
-    rest: { pulls: { get, listFiles } },
-    paginate: async (endpoint, params) => {
-      assert.equal(endpoint, listFiles);
-      assert.equal(params.per_page, 100);
-      assert.equal(params.pull_number, 42);
-      if (options.apiError) throw new Error("GitHub unavailable");
-      return files;
+    rest: {
+      pulls: { get: getPull },
+      repos: {
+        getCommit: async ({ ref }) => ({
+          data: { commit: { tree: { sha: ref === "base" ? "base-tree" : "head-tree" } } },
+        }),
+      },
+      git: {
+        getTree: async ({ tree_sha, recursive }) => {
+          assert.equal(recursive, "1");
+          if (options.apiError) throw new Error("GitHub unavailable");
+          return {
+            data: {
+              truncated: options.truncated === tree_sha,
+              tree: tree_sha === "base-tree" ? trees.base : trees.head,
+            },
+          };
+        },
+      },
     },
   };
   await run(github, { repo: { owner: "org", repo: "repo" }, issue: { number: 42 } }, {
@@ -65,34 +100,37 @@ for (const [name, files, allowed] of [
   ["AGENTS renamed to product with skill", [file(verify), file("src/app.py", {
     status: "renamed", previous_filename: "AGENTS.md" })], false],
   ["AGENTS rename inside skill", [file(verify, { status: "renamed", previous_filename: "AGENTS.md" })], true],
-  ["rename metadata missing", [file(verify, { status: "renamed" })], false],
 ]) {
   test(name, async () => assert.equal((await check(files)).length === 0, allowed));
 }
 
-test("more than one page still detects a mixed PR", async () => {
-  const files = Array.from({ length: 101 }, (_, i) => file(`src/${i}.py`));
+test("large PRs are fully checked through Git trees, beyond the 3,000-file REST cap", async () => {
+  const files = Array.from({ length: 3001 }, (_, i) => file(`src/${i}.py`));
   files.push(file(verify));
-  assert.equal((await check(files)).length, 1);
+  assert.equal((await check(files, { count: 3002 })).length, 1);
 });
-test("incomplete file listing fails closed", async () => {
-  assert.match((await check([file(verify)], { count: 3001 }))[0], /complete/i);
+
+test("truncated Git trees fail closed", async () => {
+  assert.match((await check([file(verify)], { truncated: "head-tree" }))[0], /truncated/i);
 });
-test("API failures fail closed", async () => {
-  assert.match((await check([], { apiError: true }))[0], /unavailable/);
+
+test("GitHub API failures fail closed", async () => {
+  assert.match((await check([], { apiError: true }))[0], /unavailable/i);
 });
-test("PR changes during pagination fail closed", async () => {
+
+test("PR changes during tree comparison fail closed", async () => {
   assert.match((await check([file(verify)], { after: {
     head: { sha: "new-head" }, base: { sha: "base" }, changed_files: 1,
   } }))[0], /changed/i);
 });
 
-test("base changes during pagination fail closed", async () => {
+test("base changes during tree comparison fail closed", async () => {
   assert.match((await check([file(verify)], { after: {
     head: { sha: "head" }, base: { sha: "new-base" }, changed_files: 1,
   } }))[0], /changed/i);
 });
-test("file count changes during pagination fail closed", async () => {
+
+test("file count changes during tree comparison fail closed", async () => {
   assert.match((await check([file(verify)], { after: {
     head: { sha: "head" }, base: { sha: "base" }, changed_files: 2,
   } }))[0], /changed/i);
@@ -101,6 +139,6 @@ test("file count changes during pagination fail closed", async () => {
 test("a mixed PR's failure says how to split it and lists both sides", async () => {
   const [message] = await check([file(verify), file("src/app.py")]);
   assert.match(message, /split this PR/);
-  assert.match(message, new RegExp(`- ${verify.replaceAll(".", "\\.")}`));
-  assert.match(message, /- src\/app\.py/);
+  assert.match(message, new RegExp(`- ${verify.replaceAll(".", "\\\\.")}`));
+  assert.match(message, /- src\\/app\\.py/);
 });
