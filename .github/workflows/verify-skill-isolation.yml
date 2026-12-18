@@ -1,0 +1,113 @@
+---
+name: Verify skill isolation
+
+# Why this check exists
+# --------------------
+# The verify-* skills under .agents/skills/ (feature maps, known-bug recipes,
+# the control-openhands CLI and its fixtures) describe how OpenHands is
+# expected to behave. Product code implements that behavior. The same PR, and
+# so the same author or agent context, must not change both: whoever writes a
+# fix must not also rewrite the rules the fix is checked against.
+#
+# Rule: a PR that changes anything under .agents/skills/verify-*/ may change
+# nothing else, except files named exactly AGENTS.md (at any depth) and the
+# temporary .pr/ evidence directory at the repository root.
+# A PR that changes no verify-* skill file always passes.
+#
+# How to fix a failing PR: split it. Keep the product change (source, tests,
+# CI, docs) in this PR and move the verify-* skill change to its own PR, or
+# the other way around. A fix PR is verified against the skill as it stands
+# on the base branch; update the skill in a follow-up PR after the fix lands.
+
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. The check only reads PR metadata (read-only
+# token, no secrets), so it runs on fork PRs too. A PR that edits this file
+# changes .github/, which reviewers see.
+on:
+    pull_request:
+        types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+    contents: read
+    pull-requests: read
+
+jobs:
+    verify-skill-isolation:
+        name: Verify skill isolation
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            # Use only GitHub metadata. Never check out the PR or execute its code.
+            # .github/scripts/tests/verify-skill-isolation.cjs runs this exact
+            # script body, so keep `script: |` the last key in this file.
+            - uses: actions/github-script@v9
+              with:
+                  script: |
+                      try {
+                        // Compare complete Git trees instead of pulls.listFiles, which GitHub
+                        // caps at 3,000 changed files. This reads metadata only and never runs PR code.
+                        const params = { ...context.repo, pull_number: context.issue.number };
+                        const { data: before } = await github.rest.pulls.get(params);
+                        const [baseCommit, headCommit] = await Promise.all([
+                          github.rest.repos.getCommit({ ...context.repo, ref: before.base.sha }),
+                          github.rest.repos.getCommit({ ...context.repo, ref: before.head.sha }),
+                        ]);
+                        const [baseTree, headTree] = await Promise.all([
+                          github.rest.git.getTree({
+                            ...context.repo, tree_sha: baseCommit.data.commit.tree.sha, recursive: "1",
+                          }),
+                          github.rest.git.getTree({
+                            ...context.repo, tree_sha: headCommit.data.commit.tree.sha, recursive: "1",
+                          }),
+                        ]);
+                        const { data: after } = await github.rest.pulls.get(params);
+                        if (before.head.sha !== after.head.sha || before.base.sha !== after.base.sha ||
+                            before.changed_files !== after.changed_files) {
+                          throw new Error("PR changed while comparing its trees; rerun this check.");
+                        }
+                        if (baseTree.data.truncated || headTree.data.truncated) {
+                          throw new Error("GitHub truncated a repository tree; refusing to accept a partial diff.");
+                        }
+                        const indexFiles = (tree) => new Map(
+                          tree.data.tree
+                            .filter((entry) => entry.type !== "tree")
+                            .map((entry) => [entry.path, entry.sha]),
+                        );
+                        const baseFiles = indexFiles(baseTree);
+                        const headFiles = indexFiles(headTree);
+                        const allPaths = new Set([...baseFiles.keys(), ...headFiles.keys()]);
+                        const paths = [...allPaths].filter((path) =>
+                          baseFiles.get(path) !== headFiles.get(path));
+                        const isVerify = (path) => /^\.agents\/skills\/verify-[^/]+\//.test(path);
+                        // AGENTS.md files and the temporary .pr/ evidence directory may accompany skill changes.
+                        const isExempt = (path) =>
+                          path.split("/").pop() === "AGENTS.md" || path.startsWith(".pr/");
+                        const skillPaths = [...new Set(paths.filter(isVerify))];
+                        const otherPaths = [...new Set(paths.filter((path) =>
+                          !isVerify(path) && !isExempt(path)))];
+                        if (skillPaths.length && otherPaths.length) {
+                          const list = (items) => items.map((item) => "  - " + item).join("\n");
+                          core.setFailed([
+                            "Verify skill isolation failed: this PR changes a verify-* skill AND other files.",
+                            "",
+                            "The verify-* skills define expected behavior. The same PR must not change",
+                            "both those rules and the code they check. Only AGENTS.md files and .pr/",
+                            "evidence may accompany .agents/skills/verify-*/ changes.",
+                            "",
+                            "What to do: split this PR in two; keep product changes separate from",
+                            "verify-* skill changes, and update the skill in a follow-up PR.",
+                            "",
+                            "verify-* skill paths (" + skillPaths.length + "):",
+                            list(skillPaths),
+                            "",
+                            "Other paths (" + otherPaths.length + "):",
+                            list(otherPaths),
+                          ].join("\n"));
+                        } else {
+                          core.info(skillPaths.length
+                            ? "Verify skill isolation passed: only verify-* skill files (plus AGENTS.md or .pr/) changed."
+                            : "Verify skill isolation passed: no verify-* skill files changed.");
+                        }
+                      } catch (error) {
+                        core.setFailed("Verify skill isolation could not run: " + error.message);
+                      }
