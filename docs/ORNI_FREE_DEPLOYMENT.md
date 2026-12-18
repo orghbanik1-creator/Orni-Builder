@@ -39,7 +39,9 @@ The app is a client-rendered React Router application (`ssr: false`) and can be 
 
 - Build command: `npm ci && npm run build`
 - Build output to verify: `build/client`
-- Configure the backend host and HTTPS/WSS settings at build time using the supported Vite environment variables.
+- The `VITE_BACKEND_HOST` / `VITE_USE_TLS` values in `vite.config.ts` configure the **development-server proxy**; they do not, by themselves, configure a deployed static site's runtime backend. Do not rely on them as a production backend URL setting.
+- The frontend has a backend registry and first-run onboarding flow. For a static-hosted frontend, verify that a user can add the remote Agent Server URL and authenticate through the UI; do not bake a private API key into the frontend bundle.
+- The static-server runtime injection (used by the bundled launcher) is not automatically provided by Cloudflare Pages. Keep runtime session keys out of build variables and static assets.
 - Add and test SPA route fallback behavior before relying on deep links.
 - Confirm browser CORS, authentication headers, WebSocket upgrade, and embedded editor paths against the actual backend.
 
