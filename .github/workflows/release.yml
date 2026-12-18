@@ -25,47 +25,6 @@ jobs:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-      # The fork contains the exact upstream v1.54.0 commit in its history,
-      # but its tag was not mirrored. Release Please needs this tag when it
-      # asks GitHub to generate notes using previous_tag=v1.54.0.
-      - name: Restore verified upstream release baseline tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="v1.54.0"
-          expected_sha="720355c9b4bab9f5b9ffad5f133d886819f193c8"
-          api="https://api.github.com/repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}"
-          refs_api="https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs"
-          response_file="$(mktemp)"
-          status="$(curl -sS -o "$response_file" -w "%{http_code}" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "$api")"
-
-          if [ "$status" = "200" ]; then
-            actual_sha="$(jq -r '.object.sha' "$response_file")"
-            if [ "$actual_sha" != "$expected_sha" ]; then
-              echo "::error::Existing ${tag} points to ${actual_sha}, expected ${expected_sha}; refusing to move it."
-              exit 1
-            fi
-            echo "${tag} already points to the verified baseline."
-          elif [ "$status" = "404" ]; then
-            payload="$(jq -n --arg ref "refs/tags/${tag}" --arg sha "${expected_sha}" '{ref:$ref,sha:$sha}')"
-            curl --fail-with-body -sS -X POST \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "$refs_api" \
-              -d "$payload"
-            echo "Created ${tag} at verified upstream release commit ${expected_sha}."
-          else
-            cat "$response_file"
-            echo "::error::Could not inspect baseline tag (HTTP ${status})."
-            exit 1
-          fi
-          rm -f "$response_file"
-
       - name: Run Release Please
         uses: googleapis/release-please-action@v4
         with:
