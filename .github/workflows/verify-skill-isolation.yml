@@ -78,7 +78,7 @@ jobs:
                         const allPaths = new Set([...baseFiles.keys(), ...headFiles.keys()]);
                         const paths = [...allPaths].filter((path) =>
                           baseFiles.get(path) !== headFiles.get(path));
-                        const isVerify = (path) => /^\\.agents\\/skills\\/verify-[^/]+\\//.test(path);
+                        const isVerify = (path) => /^\.agents\/skills\/verify-[^/]+\//.test(path);
                         // AGENTS.md files and the temporary .pr/ evidence directory may accompany skill changes.
                         const isExempt = (path) =>
                           path.split("/").pop() === "AGENTS.md" || path.startsWith(".pr/");
@@ -86,7 +86,7 @@ jobs:
                         const otherPaths = [...new Set(paths.filter((path) =>
                           !isVerify(path) && !isExempt(path)))];
                         if (skillPaths.length && otherPaths.length) {
-                          const list = (items) => items.map((item) => `  - ${item}`).join("\\n");
+                          const list = (items) => items.map((item) => \`  - \${item}\`).join("\n");
                           core.setFailed([
                             "Verify skill isolation failed: this PR changes a verify-* skill AND other files.",
                             "",
@@ -102,7 +102,7 @@ jobs:
                             "",
                             `Other paths (${otherPaths.length}):`,
                             list(otherPaths),
-                          ].join("\\n"));
+                          ].join("\n"));
                         } else {
                           core.info(skillPaths.length
                             ? "Verify skill isolation passed: only verify-* skill files (plus AGENTS.md or .pr/) changed."
