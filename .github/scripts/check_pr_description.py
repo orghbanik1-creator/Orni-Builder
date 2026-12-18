@@ -86,6 +86,7 @@ BARE_ISSUE_REF_RE = re.compile(r"(?<!\w)#(\d+)")
 READY_FOR_DEV_LABEL = "ready-for-dev"
 BUG_LABEL = "bug"
 ENHANCEMENT_LABEL = "enhancement"
+CHORE_LABEL = "type: chore"
 
 # PR Type checkboxes in the `## Type` section. We capture which type the author
 # checked so we can cross-check it against the linked issue's labels.
@@ -94,6 +95,9 @@ PR_TYPE_BUG_RE = re.compile(
 )
 PR_TYPE_FEATURE_RE = re.compile(
     r"(?im)^\s*[-*]\s*\[(?P<box>[ xX])\]\s*Feature"
+)
+PR_TYPE_CHORE_RE = re.compile(
+    r"(?im)^\s*[-*]\s*\[(?P<box>[ xX])\]\s*Docs / chore"
 )
 
 # Markdown image: ![alt](url)
@@ -221,7 +225,11 @@ def validate_human_tested_checkbox(body: str) -> list[str]:
 def validate_frontend_screenshot(body: str, files: list[str]) -> list[str]:
     """Require media for frontend edits and declared functional changes."""
     frontend = touches_frontend(files)
-    if not frontend and extract_pr_type(body) not in (BUG_LABEL, ENHANCEMENT_LABEL):
+    pr_type = extract_pr_type(body)
+    # Repository-maintenance chores do not change visible Canvas behavior.
+    if pr_type == CHORE_LABEL:
+        return []
+    if not frontend and pr_type not in (BUG_LABEL, ENHANCEMENT_LABEL):
         return []
     if has_screenshot_or_video(body):
         return []
@@ -264,9 +272,8 @@ def extract_linked_issue_numbers(body: str) -> list[int]:
 def extract_pr_type(body: str) -> str | None:
     """Return the checked PR type from the `## Type` section.
 
-    Returns "bug" if the "Bug fix" checkbox is checked, "enhancement" if the
-    "Feature" checkbox is checked, or None if neither is checked or the section
-    is absent.
+    Returns "bug", "enhancement", or the repository's "type: chore" label
+    when the corresponding checkbox is checked.
     """
     bug_match = PR_TYPE_BUG_RE.search(body)
     if bug_match and bug_match.group("box").strip().lower() == "x":
@@ -274,6 +281,9 @@ def extract_pr_type(body: str) -> str | None:
     feature_match = PR_TYPE_FEATURE_RE.search(body)
     if feature_match and feature_match.group("box").strip().lower() == "x":
         return ENHANCEMENT_LABEL
+    chore_match = PR_TYPE_CHORE_RE.search(body)
+    if chore_match and chore_match.group("box").strip().lower() == "x":
+        return CHORE_LABEL
     return None
 
 
@@ -297,60 +307,57 @@ def fetch_issue_labels(repo: str, issue_number: int, token: str) -> list[str]:
 def validate_linked_issue_ready(
     body: str, repo: str | None = None, token: str | None = None
 ) -> list[str]:
-    """Require a linked issue carrying the `ready-for-dev` label.
+    """Require a linked issue with labels appropriate to the PR type.
 
-    Also cross-checks the PR's Type checkbox against the linked issue's labels:
-    a "Bug fix" PR must link an issue with the `bug` label, and a "Feature" PR
-    must link one with the `enhancement` label.
-
-    When `repo` and `token` are not provided (local `--body-file` mode), only
-    checks that the body references at least one issue — the API lookup is
-    skipped.
+    Bug and feature PRs require ready-for-dev plus their matching type label.
+    Repository-maintenance chores use the existing type: chore label instead;
+    they do not need product-readiness triage.
     """
     errors: list[str] = []
-
     numbers = extract_linked_issue_numbers(body)
     if not numbers:
         errors.append(
             "Link an issue in the `## Issue Number` section (e.g. `Fixes #123`). "
-            "The issue must carry the `ready-for-dev` label."
+            "The linked issue must have the appropriate readiness/type label."
         )
         return errors
-
     if not repo or not token:
         return errors
 
     import urllib.error
 
     pr_type = extract_pr_type(body)
-
     checked: list[int] = []
     found_ready = False
     found_type_match = False
 
     for number in numbers:
         try:
-            labels = fetch_issue_labels(repo, number, token)
+            labels = [label.lower() for label in fetch_issue_labels(repo, number, token)]
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 continue
             raise
         checked.append(number)
-
-        if READY_FOR_DEV_LABEL in labels:
+        if READY_FOR_DEV_LABEL in labels or (pr_type == CHORE_LABEL and CHORE_LABEL in labels):
             found_ready = True
-
-        if pr_type and pr_type in [label.lower() for label in labels]:
+        if pr_type and pr_type in labels:
             found_type_match = True
 
     if not found_ready:
+        ref = ", ".join(f"#{n}" for n in checked)
         if checked:
-            ref = ", ".join(f"#{n}" for n in checked)
-            errors.append(
-                f"None of the linked issues ({ref}) carry the `ready-for-dev` label. "
-                "The issue must meet the type-specific readiness criteria before a PR "
-                "can be opened against it."
-            )
+            if pr_type == CHORE_LABEL:
+                errors.append(
+                    f"None of the linked issues ({ref}) carry the `{CHORE_LABEL}` label. "
+                    "Repository-maintenance PRs must link an issue labeled type: chore."
+                )
+            else:
+                errors.append(
+                    f"None of the linked issues ({ref}) carry the `ready-for-dev` label. "
+                    "The issue must meet the type-specific readiness criteria before a PR "
+                    "can be opened against it."
+                )
         else:
             errors.append(
                 f"Referenced issue(s) {', '.join(f'#{n}' for n in numbers)} could not "
@@ -358,16 +365,13 @@ def validate_linked_issue_ready(
             )
 
     if pr_type and not found_type_match and checked:
-        type_name = "bug" if pr_type == BUG_LABEL else "enhancement"
+        type_name = CHORE_LABEL if pr_type == CHORE_LABEL else pr_type
         ref = ", ".join(f"#{n}" for n in checked)
         errors.append(
             f"This PR is marked as `{type_name}` but none of the linked issues "
-            f"({ref}) carry the `{pr_type}` label. Ensure the linked issue has the "
-            f"correct type label (`{pr_type}`)."
+            f"({ref}) carry the `{pr_type}` label."
         )
-
     return errors
-
 
 def validate_pr_body(
     body: str, files: list[str] | None = None, *, draft: bool = False
