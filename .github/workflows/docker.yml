@@ -1,6 +1,8 @@
 ---
 name: Docker
 
+# Keep the Docker workflow independently triggerable by a harmless workflow update.
+
 on:
   push:
     branches: [main]
