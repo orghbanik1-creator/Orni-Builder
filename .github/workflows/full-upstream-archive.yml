@@ -1,6 +1,9 @@
 name: Full upstream archive mirror
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/full-upstream-archive.yml"]
   workflow_dispatch:
   schedule:
     - cron: "47 3 * * *"
