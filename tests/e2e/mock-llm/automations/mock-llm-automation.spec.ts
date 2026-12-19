@@ -729,8 +729,11 @@ test.describe("mock-LLM automation lifecycle", () => {
         "step 2 must set runConversationId before step 3 can verify the link",
       ).toBeTruthy();
       if (runConversationId) {
+        // Conversation links may include the app's /canvas base path and
+        // backend query parameters, so match the stable conversation ID
+        // rather than assuming an exact root-relative href.
         const runLinks = page.locator(
-          `a[href="/conversations/${runConversationId}"]`,
+          `a[href*="/conversations/${runConversationId}"]`,
         );
         // There may be multiple matching links (e.g. header + activity row);
         // assert at least one exists and click the first.
