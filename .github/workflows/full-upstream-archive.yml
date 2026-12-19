@@ -50,13 +50,13 @@ jobs:
           echo "GIT_ASKPASS=$RUNNER_TEMP/git-askpass.sh" >> "$GITHUB_ENV"
           echo "GIT_TERMINAL_PROMPT=0" >> "$GITHUB_ENV"
 
-      - name: Push all refs only to the dedicated archive repository
+      - name: Push all branches and tags only to the dedicated archive repository
         env:
           ARCHIVE_TOKEN: ${{ secrets.UPSTREAM_ARCHIVE_TOKEN }}
         run: |
           set -euo pipefail
           git -C upstream.git remote add archive https://github.com/orghbanik1-creator/Orni-Builder-Upstream-Archive.git
-          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git -C upstream.git push --mirror archive
+          GIT_ASKPASS="$RUNNER_TEMP/git-askpass.sh" GIT_TERMINAL_PROMPT=0 git -C upstream.git push --prune archive '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
 
       - name: Verify archived branches and tags
         env:
